@@ -15,6 +15,7 @@ let deferredProfile = null;
 let deferredSession = null;
 let signupCalls = 0;
 let lastSignupRequest = null;
+let lastRecoveryOptions = null;
 const deferredPrivateQueries = new Map();
 const events = [];
 const queued = [];
@@ -22,6 +23,10 @@ const queued = [];
 const client = {
   auth: {
     onAuthStateChange(fn) { authListener = fn; },
+    async resetPasswordForEmail(_email, options) {
+      lastRecoveryOptions = options;
+      return { error: null };
+    },
     async signUp(request) {
       signupCalls++;
       lastSignupRequest = request;
@@ -257,6 +262,20 @@ const registered = await api.signUp({
 assert.equal(signupCalls, 1);
 assert.equal(registered.requiresEmailConfirmation, true);
 assert.equal(lastSignupRequest.options.data.accepted_legal, true);
+assert.equal(new URL(lastSignupRequest.options.emailRedirectTo).hash, '',
+  'Confirmation must reserve the fragment for Supabase Auth callback tokens');
+await api.resetPassword('qa@example.invalid');
+assert.equal(new URL(lastRecoveryOptions.redirectTo).hash, '',
+  'Recovery must reserve the fragment for Supabase Auth callback tokens');
+// Supabase Auth AsRedirectURL appends #params; its SDK parses everything
+// after the first # as URLSearchParams. An existing SPA hash corrupts the
+// access_token key, so testing only a mocked PASSWORD_RECOVERY event missed it.
+for (const redirect of [lastSignupRequest.options.emailRedirectTo, lastRecoveryOptions.redirectTo]) {
+  const callback = new URL(redirect + '#access_token=synthetic&refresh_token=synthetic&type=recovery');
+  const params = new URLSearchParams(callback.hash.substring(1));
+  assert.equal(params.get('access_token'), 'synthetic');
+  assert.equal(params.get('type'), 'recovery');
+}
 for (const name of ['terms_version', 'privacy_version', 'community_guidelines_version', 'cultural_rights_version']) {
   assert.equal(lastSignupRequest.options.data[name], 'v1.2', name + ' should use approved version');
 }

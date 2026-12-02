@@ -134,7 +134,11 @@
       throw new Error('ORIGEN Auth requires HTTPS outside local development.');
     }
     url.search = '';
-    url.hash = hashRoute.startsWith('#') ? hashRoute : '#' + hashRoute;
+    // Supabase's implicit email callback appends its own #access_token=...
+    // fragment. A SPA route here would produce #restablecer#access_token=...
+    // and hide access_token from the SDK parser. Keep the callback fragment
+    // empty; PASSWORD_RECOVERY restores the reset route after verification.
+    url.hash = '';
     return url.toString();
   }
 
