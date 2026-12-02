@@ -28,6 +28,7 @@
     regStep: 1,
     regData: {},
     registrationNotice: '',
+    passwordUpdatedNotice: false,
     createData: { type: 'photo', media: [], files: [], tags: [], contentPurpose: 'education', videoDurationSeconds: null },
     openComments: new Set(),
     carIdx: {},
@@ -2028,6 +2029,7 @@
         ${state.registrationNotice ? '<div class="registration-email-notice" role="status">' + (es
           ? 'Cuenta creada. Enviamos un correo de confirmación a <strong>' + esc(state.registrationNotice) + '</strong>. Confirma tu correo antes de iniciar sesión y revisa spam o correo no deseado.'
           : 'Account created. We sent a confirmation email to <strong>' + esc(state.registrationNotice) + '</strong>. Confirm your email before signing in; check spam or junk too.') + '</div>' : ''}
+        ${state.passwordUpdatedNotice ? `<div class="password-success-notice" role="status"><h3>${es ? 'Contraseña actualizada' : 'Password updated'}</h3><p>${es ? 'Inicia sesión con tu nueva contraseña para continuar.' : 'Sign in with your new password to continue.'}</p></div>` : ''}
         <form class="form-grid" id="login-form" method="post">
           <div class="form-field full"><label>${es ? 'Correo electrónico' : 'Email address'}</label><input type="email" name="email" required autocomplete="email"></div>
           <div class="form-field full"><label for="login-password">${es ? 'Contraseña' : 'Password'}</label>${passwordFieldMarkup('password', 'login-password', 'current-password')}</div>
@@ -2124,6 +2126,38 @@
     </div></div>`;
   }
 
+  function showPasswordUpdateSuccess(form, status) {
+    if (!status || !form.isConnected) return;
+    const es = state.lang === 'es';
+    form.classList.add('password-update-complete');
+    status.classList.add('password-success-notice');
+    status.setAttribute('tabindex', '-1');
+    status.innerHTML = `<h3>${es ? '¡Contraseña actualizada!' : 'Password updated!'}</h3>
+      <p>${es ? 'Tu nueva contraseña se guardó correctamente. Vuelve a iniciar sesión con ella para continuar.' : 'Your new password has been saved. Sign in again with it to continue.'}</p>
+      <button type="button" class="btn password-success-login">${es ? 'Iniciar sesión con mi nueva contraseña' : 'Sign in with my new password'}</button>
+      <p class="password-success-error" role="alert"></p>`;
+    status.focus();
+    status.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const button = status.querySelector('button');
+    button.addEventListener('click', async () => {
+      if (button.disabled) return;
+      button.disabled = true;
+      try {
+        await window.ORIGEN_API.signOut();
+        clearAccountDrafts();
+        state.user = null;
+        state.passwordUpdatedNotice = true;
+        updateShell();
+        go('login');
+      } catch (_) {
+        button.disabled = false;
+        status.querySelector('.password-success-error').textContent = es
+          ? 'Tu contraseña ya está guardada. No pudimos cerrar la sesión; pulsa el botón para volver a intentarlo.'
+          : 'Your password is saved. We could not sign you out; press the button to try again.';
+      }
+    });
+  }
+
   function bindChangePassword() {
     const form = document.getElementById('change-password-form');
     if (!form) return;
@@ -2139,7 +2173,7 @@
         if (error || !data?.user) throw new Error(state.lang === 'es' ? 'Inicia sesión de nuevo.' : 'Please sign in again.');
         await window.ORIGEN_API.updatePassword(form.elements.password.value, form.elements.currentPassword.value);
         form.reset();
-        if (status) status.textContent = state.lang === 'es' ? 'Contraseña actualizada correctamente.' : 'Password updated successfully.';
+        showPasswordUpdateSuccess(form, status);
       } catch (error) {
         if (status) status.textContent = error.message || (state.lang === 'es' ? 'No pudimos actualizar tu contraseña.' : 'Could not change your password.');
       } finally {
@@ -3057,6 +3091,7 @@
         await doLogin(email, password, captchaToken);
         state.authReturnRoute = null;
         state.registrationNotice = '';
+        state.passwordUpdatedNotice = false;
         updateShell();
         go(returnRoute || 'feed');
       } catch (error) {
@@ -3140,10 +3175,7 @@
         if (window.ORIGEN_API.cache?.session?.user?.id !== uid || !form.isConnected) return;
         completed = true;
         form.reset();
-        if (status) status.textContent = state.lang === 'es' ? 'Contraseña actualizada. Ya puedes continuar.' : 'Password updated. You can continue now.';
-        setTimeout(() => {
-          if (window.ORIGEN_API.cache?.session?.user?.id === uid && form.isConnected) go('feed');
-        }, 900);
+        showPasswordUpdateSuccess(form, status);
       } catch (error) {
         if (!form.isConnected) return;
         if (status) status.textContent = error?.code === 'ORIGEN_INVALID_RECOVERY'

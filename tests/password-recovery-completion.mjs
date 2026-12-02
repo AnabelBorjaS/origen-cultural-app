@@ -34,6 +34,7 @@ function setup(lang = 'es', verified = true) {
   vm.runInNewContext(binder + '\nbindResetPassword();', {
     state: { lang }, window: { ORIGEN_API: api },
     document: { getElementById: id => id === 'reset-password-form' ? form : status },
+    showPasswordUpdateSuccess(_form, target) { target.textContent = lang === 'es' ? 'Contraseña actualizada' : 'Password updated'; },
     bindPasswordConfirmation() {}, setTimeout: fn => timers.push(fn), go: route => routes.push(route)
   });
   return { form, button, status, attrs, api, routes,
@@ -53,7 +54,7 @@ for (const lang of ['es', 'en']) {
   assert.equal(t.counts().resets, 1);
   assert.equal(t.button.disabled, true, 'Success stays disabled until navigation');
   assert.match(t.status.textContent, lang === 'es' ? /actualizada/ : /updated/);
-  t.tick(); assert.deepEqual(t.routes, ['feed']);
+  t.tick(); assert.deepEqual(t.routes, [], 'Success remains visible until the user chooses to sign in');
 
   const switched = setup(lang);
   const checking = switched.submit();
@@ -80,3 +81,30 @@ for (const lang of ['es', 'en']) {
   assert.deepEqual(navigated.routes, [], 'Late save response must not navigate a different session');
 }
 console.log('PASS Real reset binder: duplicate prevention, verified account binding, ES/EN safe retry, success and late-session navigation isolation.');
+
+// Execute the actual shared success panel for both recovery and account settings.
+const panelStart = source.indexOf('  function showPasswordUpdateSuccess(');
+const panelEnd = source.indexOf('  function bindChangePassword()', panelStart);
+for (const lang of ['es', 'en']) {
+  let click, focused = false, scrolled = false, signouts = 0;
+  let failSignout = true;
+  const routes = [], button = { disabled: false, addEventListener: (_type, fn) => { click = fn; } };
+  const error = { textContent: '' };
+  const status = { innerHTML: '', classList: { add() {} }, setAttribute() {}, focus() { focused = true; }, scrollIntoView() { scrolled = true; }, querySelector: selector => selector === 'button' ? button : error };
+  const form = { isConnected: true, classList: { add() {} } };
+  const state = { lang, user: { id: 'synthetic' } };
+  vm.runInNewContext(source.slice(panelStart, panelEnd) + '\nshowPasswordUpdateSuccess(form, status);', {
+    form, status, state,
+    window: { ORIGEN_API: { async signOut() { signouts++; if (failSignout) throw Error('synthetic failure'); } } },
+    clearAccountDrafts() {}, updateShell() {}, go: route => routes.push(route)
+  });
+  assert.ok(focused && scrolled);
+  assert.match(status.innerHTML, lang === 'es' ? /nueva contraseña/ : /new password/);
+  assert.equal(signouts, 0, 'Confirmation does not sign out before user action');
+  await click(); assert.equal(button.disabled, false); assert.ok(error.textContent);
+  assert.deepEqual(routes, [], 'Failed sign-out keeps the confirmation available');
+  failSignout = false; await click();
+  assert.deepEqual(routes, ['login']); assert.equal(state.passwordUpdatedNotice, true);
+  assert.equal(state.user, null);
+}
+console.log('PASS ES/EN persistent focused success panel, explicit reauthentication and sign-out retry.');
