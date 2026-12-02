@@ -2,7 +2,7 @@ name: ORIGEN Browser QA
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, reconcile-main-beta-2026-10-07]
     paths:
       - 'index.html'
       - 'runtime-config.js'
@@ -17,6 +17,7 @@ on:
       - '_headers'
       - 'scripts/build-static.mjs'
       - 'tests/browser-smoke.mjs'
+      - 'tests/responsive-typography.mjs'
       - 'tests/visual-preview.mjs'
       - '.github/workflows/browser-qa.yml'
   workflow_dispatch:

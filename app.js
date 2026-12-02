@@ -1279,7 +1279,7 @@
               ? `<span class="aside-reference-label">${es ? 'Referencia' : 'Reference'}</span>`
               : `<button class="btn-follow-sm${myFollows.includes(c.id) ? ' on' : ''}" data-fuser="${esc(c.id)}">${myFollows.includes(c.id) ? (es ? 'Siguiendo' : 'Following') : (es ? '+ Seguir' : '+ Follow')}</button>`}
           </div>`).join('')}
-          <a class="link-arrow" href="#explorar" style="display:block;margin-top:18px;font-size:12px">${es ? 'Ver todos' : 'View all'} →</a>
+          <a class="link-arrow" href="#explorar" style="display:block;margin-top:18px;font-size:var(--type-meta)">${es ? 'Ver todos' : 'View all'} →</a>
         </div>
         <div class="aside-card">
           <p class="eyebrow">${es ? 'CATEGORÍAS' : 'CATEGORIES'}</p>
@@ -1291,7 +1291,7 @@
             ${avatarEl(user, 'sm')}
             <div class="aside-row-info"><strong>${esc(user.name)}</strong><p>${user.accountType === 'creator' ? (es ? 'Agente Cultural' : 'Cultural Agent') : (es ? 'Explorador Cultural' : 'Cultural Explorer')}</p></div>
           </div>
-          <a href="#mi-perfil" class="link-arrow" style="display:block;margin-top:12px;font-size:12px">${es ? 'Ver mi perfil' : 'View my profile'} →</a>
+          <a href="#mi-perfil" class="link-arrow" style="display:block;margin-top:12px;font-size:var(--type-meta)">${es ? 'Ver mi perfil' : 'View my profile'} →</a>
         </div>
       </aside>
     </div>`;
@@ -2033,7 +2033,7 @@
         <form class="form-grid" id="login-form" method="post">
           <div class="form-field full"><label>${es ? 'Correo electrónico' : 'Email address'}</label><input type="email" name="email" required autocomplete="email"></div>
           <div class="form-field full"><label for="login-password">${es ? 'Contraseña' : 'Password'}</label>${passwordFieldMarkup('password', 'login-password', 'current-password')}</div>
-          <div id="login-error" role="alert" aria-live="assertive" style="display:none;grid-column:1/-1"><p style="color:#c0392b;font-size:13px">${es ? 'Correo o contraseña incorrectos.' : 'Incorrect email or password.'}</p></div>
+          <div id="login-error" role="alert" aria-live="assertive" style="display:none;grid-column:1/-1"><p style="color:#c0392b;font-size:var(--type-meta)">${es ? 'Correo o contraseña incorrectos.' : 'Incorrect email or password.'}</p></div>
           ${captchaSlot('login')}
           <div class="form-field full"><button class="btn" type="submit" style="width:100%">${es ? 'Entrar' : 'Sign in'}</button></div>
         </form>
