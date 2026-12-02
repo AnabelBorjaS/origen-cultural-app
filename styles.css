@@ -3032,3 +3032,12 @@ body:has(.hero-globe-section) .topbar #search-button:hover {
   .category-strip .chip { min-height: 44px; }
   .explore-results-count { font-size: 13px; }
 }
+
+/* Persistent, focused password confirmation; no timed redirect. */
+.password-success-notice { padding: 24px; margin: 16px 0; background: #f1ebdf; border: 2px solid #a38b5c; color: #171713; border-radius: 8px; }
+.password-success-notice h3 { font-size: 24px; line-height: 1.25; margin: 0 0 12px; }
+.password-success-notice p { font-size: 16px; line-height: 1.6; margin: 0 0 18px; }
+.password-success-notice .btn { width: 100%; white-space: normal; text-align: center; }
+.password-success-notice:focus { outline: 3px solid #171713; outline-offset: 4px; }
+.password-success-notice .password-success-error:empty { display: none; }
+.password-update-complete > .form-field:not(.password-success-notice) { display: none; }
