@@ -460,6 +460,27 @@ async function roleChecks(role) {
     });
   }, { role });
 
+  await page.goto(baseURL + '#editar-perfil', { waitUntil: 'domcontentloaded' });
+  for (const lang of ['es', 'en']) {
+    await page.evaluate(lang => localStorage.setItem('origen-lang', lang), lang);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('#edit-form').waitFor();
+    const story = page.locator('#edit-form [name="story"]');
+    const prompt = await story.getAttribute('placeholder');
+    check(role === 'explorer'
+      ? /interesan|interest/.test(prompt) && !/represent/.test(prompt)
+      : /tradici|tradition/.test(prompt), 'Profile prompts must match ' + role + ' in ' + lang);
+    check(await page.locator('#edit-form [name="providerHeadline"]').count() === (role === 'creator' ? 1 : 0),
+      'Only Cultural Agents receive professional offering fields (' + lang + ')');
+    check(await page.locator('#edit-form [name="role"], #edit-form [name="accountType"]').count() === 0,
+      'Profile editing must not offer a role promotion control');
+    check((await page.locator('.role-profile-summary').innerText()).includes(role === 'explorer'
+      ? (lang === 'es' ? 'No necesitas representar' : 'do not need to represent')
+      : (lang === 'es' ? 'no implica verificación' : 'does not imply verification')),
+      'Role guidance distinguishes personal exploration from unverified cultural activity');
+  }
+  await page.evaluate(() => localStorage.setItem('origen-lang', 'es'));
+  await page.reload({ waitUntil: 'domcontentloaded' });
   await page.goto(baseURL + '#crear', { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForFunction(() => (document.querySelector('#main-content')?.innerText || '').trim().length > 20, null, { timeout: 20000 });
 
