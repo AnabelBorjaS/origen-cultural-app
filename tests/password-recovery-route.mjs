@@ -11,7 +11,7 @@ const initStart = source.indexOf('  let authUiGeneration = 0;');
 const initEnd = source.indexOf('\n  initDeletePostDialog();', initStart);
 assert.ok(routeStart > 0 && routeEnd > routeStart && initEnd > initStart);
 
-function setup({ verified = false, ready = false, hash = '', user = null } = {}) {
+function setup({ verified = false, ready = false, hash = '', user = null, existingForm = false } = {}) {
   const state = { user, authReady: ready };
   const location = { hash };
   const renders = [], replacements = [];
@@ -27,6 +27,7 @@ function setup({ verified = false, ready = false, hash = '', user = null } = {})
   };
   const context = vm.createContext({
     state, location,
+    document: { getElementById: () => existingForm ? {} : null },
     history: { replaceState(_state, _title, url) { replacements.push(url); location.hash = url; } },
     window: { ORIGEN_API: api, addEventListener(name, fn) { assert.equal(name, 'origen-auth-change'); handler = fn; } },
     currentRoute: () => location.hash.replace(/^#/, '') || (state.user ? 'feed' : 'inicio'),
@@ -73,6 +74,21 @@ const manual = setup({ hash: '#restablecer' });
 await manual.start();
 assert.equal(manual.api.hasPasswordRecoverySession(), false, 'Manual route does not authorise password updates');
 assert.equal(manual.replacements.length, 0);
+const typing = setup({ verified: true, ready: true, hash: '#restablecer', user: { id: 'synthetic-recovery-user', role: 'explorer' }, existingForm: true });
+await typing.event();
+assert.equal(typing.renders.length, 0, 'Same-account Auth notifications must preserve the existing password fields');
+const hashStart = source.indexOf("  window.addEventListener('hashchange', () => {");
+const hashEnd = source.indexOf('\n  /*', hashStart);
+let hashHandler, hashRenders = 0, verifiedHash = true;
+vm.runInNewContext(source.slice(hashStart, hashEnd), {
+  window: { ORIGEN_API: { hasPasswordRecoverySession: () => verifiedHash }, addEventListener: (_name, fn) => { hashHandler = fn; } },
+  document: { getElementById: () => ({}) }, _prevRoute: 'restablecer',
+  currentRoute: () => 'restablecer', closeDrawer() {}, render: () => { hashRenders++; }
+});
+hashHandler();
+assert.equal(hashRenders, 0, 'Queued SDK hash cleanup must not erase the mounted recovery form');
+verifiedHash = false; hashHandler();
+assert.equal(hashRenders, 1, 'Unverified manual routing still renders a guarded reset form');
 
 // An expired/revoked recovery flag cannot hijack subsequent navigation.
 initial.setVerified(false);

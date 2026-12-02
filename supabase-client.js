@@ -214,7 +214,9 @@
     if (error) throw error;
   }
 
-  async function updatePassword(password, currentPassword = null) {
+  async function updatePassword(password, currentPassword = null, expectedUserId = null) {
+    const uid = cache.session?.user?.id || null;
+    if (expectedUserId && expectedUserId !== uid) throw new Error('La sesión cambió; solicita un enlace nuevo de recuperación.');
     // Ordinary signed-in changes must supply the existing password.
     // The email recovery flow uses a verified Supabase PASSWORD_RECOVERY event.
     if (currentPassword === null && (!recoverySessionUserId || recoverySessionUserId !== cache.session?.user?.id)) {
@@ -224,7 +226,7 @@
     if (currentPassword !== null) changes.current_password = currentPassword;
     const { error } = await client.auth.updateUser(changes);
     if (error) throw error;
-    recoverySessionUserId = null;
+    if (recoverySessionUserId === uid) recoverySessionUserId = null;
   }
 
   async function updateMyProfile(changes, expectedUserId = null) {

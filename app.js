@@ -3114,30 +3114,49 @@
   function bindResetPassword() {
     const form = document.getElementById('reset-password-form');
     if (!form) return;
+    let pending = false;
     bindPasswordConfirmation(form);
     form.addEventListener('submit', async e => {
       e.preventDefault();
-      if (!form.reportValidity()) return;
+      if (pending || !form.reportValidity()) return;
       const status = document.getElementById('reset-status');
       const submit = form.querySelector('button[type="submit"]');
+      const uid = window.ORIGEN_API.cache?.session?.user?.id || null;
+      let completed = false;
+      pending = true;
+      form.setAttribute('aria-busy', 'true');
+      if (status) status.textContent = '';
       if (submit) submit.disabled = true;
       try {
         // A recovery link must produce an authenticated Supabase session.
         // Merely navigating to #restablecer never grants permission to reset.
         const { data, error } = await window.ORIGEN_API.client.auth.getUser();
-        if (error || !data?.user || !window.ORIGEN_API.hasPasswordRecoverySession?.()) {
-          throw new Error(state.lang === 'es'
-            ? 'Enlace inválido, vencido o sesión de recuperación no verificada. Solicita uno nuevo desde Recuperar contraseña.'
-            : 'Invalid or expired link, or no verified recovery session. Request a new link from Password recovery.');
+        if (error || !uid || data?.user?.id !== uid ||
+            window.ORIGEN_API.cache?.session?.user?.id !== uid ||
+            !window.ORIGEN_API.hasPasswordRecoverySession?.()) {
+          throw Object.assign(new Error(), { code: 'ORIGEN_INVALID_RECOVERY' });
         }
-        await window.ORIGEN_API.updatePassword(form.elements.password.value);
+        await window.ORIGEN_API.updatePassword(form.elements.password.value, null, uid);
+        if (window.ORIGEN_API.cache?.session?.user?.id !== uid || !form.isConnected) return;
+        completed = true;
         form.reset();
         if (status) status.textContent = state.lang === 'es' ? 'Contraseña actualizada. Ya puedes continuar.' : 'Password updated. You can continue now.';
-        setTimeout(() => go('feed'), 900);
+        setTimeout(() => {
+          if (window.ORIGEN_API.cache?.session?.user?.id === uid && form.isConnected) go('feed');
+        }, 900);
       } catch (error) {
-        if (status) status.textContent = error.message || (state.lang === 'es' ? 'No pudimos actualizar la contraseña.' : 'We could not update the password.');
+        if (!form.isConnected) return;
+        if (status) status.textContent = error?.code === 'ORIGEN_INVALID_RECOVERY'
+          ? (state.lang === 'es' ? 'Enlace inválido, vencido o sesión cambiada. Solicita un enlace nuevo desde Recuperar contraseña.' : 'Invalid or expired link, or session changed. Request a new link from Password recovery.')
+          : error?.code === 'weak_password'
+            ? (state.lang === 'es' ? 'Elige una contraseña más segura e inténtalo otra vez.' : 'Choose a stronger password and try again.')
+            : (state.lang === 'es' ? 'No pudimos guardar la contraseña. Inténtalo otra vez o solicita un enlace nuevo.' : 'We could not save the password. Try again or request a new link.');
       } finally {
-        if (submit) submit.disabled = false;
+        form.removeAttribute('aria-busy');
+        if (!completed) {
+          pending = false;
+          if (submit) submit.disabled = false;
+        }
       }
     });
   }
@@ -4165,7 +4184,13 @@
   ═══════════════════════════════════════════════════════════ */
   window.addEventListener('hashchange', () => {
     closeDrawer(false);
-    render(currentRoute());
+    const route = currentRoute();
+    // The SDK's token cleanup can queue a hashchange after the verified
+    // reset form is mounted. Preserve inputs instead of rendering it twice.
+    if (route === 'restablecer' && _prevRoute === route &&
+        window.ORIGEN_API?.hasPasswordRecoverySession?.() &&
+        document.getElementById('reset-password-form')) return;
+    render(route);
   });
 
   /* ═══════════════════════════════════════════════════════════
@@ -4240,6 +4265,12 @@
       state.user = refreshedUser;
       if (restorePasswordRecoveryRoute()) {
         state.authReady = true;
+        // INITIAL_SESSION / profile refresh can follow PASSWORD_RECOVERY.
+        // Do not rebuild the same verified account's form while it is typing.
+        if (previousUid === nextUid && !roleChanged && document.getElementById('reset-password-form')) {
+          updateShell();
+          return;
+        }
         render('restablecer', false);
         return;
       }

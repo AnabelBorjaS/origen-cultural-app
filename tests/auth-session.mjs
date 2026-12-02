@@ -16,6 +16,7 @@ let deferredSession = null;
 let signupCalls = 0;
 let lastSignupRequest = null;
 let lastRecoveryOptions = null;
+let passwordUpdates = 0;
 const deferredPrivateQueries = new Map();
 const events = [];
 const queued = [];
@@ -27,6 +28,7 @@ const client = {
       lastRecoveryOptions = options;
       return { error: null };
     },
+    async updateUser() { passwordUpdates++; return { data: {}, error: null }; },
     async signUp(request) {
       signupCalls++;
       lastSignupRequest = request;
@@ -280,4 +282,13 @@ for (const name of ['terms_version', 'privacy_version', 'community_guidelines_ve
   assert.equal(lastSignupRequest.options.data[name], 'v1.2', name + ' should use approved version');
 }
 console.log('✓ ORIGEN client consent requires explicit true and sends canonical legal versions');
+authListener('PASSWORD_RECOVERY', makeSession(B));
+assert.equal(api.hasPasswordRecoverySession(), true);
+await assert.rejects(api.updatePassword('Synthetic-New-Password42!', null, A), /sesión cambió/);
+assert.equal(passwordUpdates, 0, 'Mismatched initiating user cannot call Auth update');
+await api.updatePassword('Synthetic-New-Password42!', null, B);
+assert.equal(passwordUpdates, 1);
+assert.equal(api.hasPasswordRecoverySession(), false, 'Successful update consumes recovery UI state');
+await assert.rejects(api.updatePassword('Synthetic-New-Password43!'), /enlace válido/);
+assert.equal(passwordUpdates, 1, 'Consumed recovery cannot submit again');
 console.log('✓ ORIGEN Auth callback isolation, cross-user cache clearing, sign-out failure and stale-request checks passed');
