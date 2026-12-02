@@ -1475,7 +1475,8 @@ async function registrationUploadFailureChecks() {
 async function passwordRecoveryRoutingChecks() {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true });
   const authOrigin = 'https://synthetic-callback-qa.supabase.co';
-  let redirectTo = null, userLookups = 0, updates = 0;
+  let redirectTo = null, userLookups = 0, updates = 0, tokenForLogin = '';
+  let savedPassword = 'Synthetic-Old-Password42!';
   const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS' };
   const user = { id: '11111111-1111-4111-8111-111111111111', email: 'recovery@qa.invalid', role: 'authenticated', app_metadata: { provider: 'email' }, user_metadata: {} };
   // Run the real pinned Supabase SDK and adapter, intercepting ALL synthetic
@@ -1488,9 +1489,22 @@ async function passwordRecoveryRoutingChecks() {
       return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: '{}' });
     }
     if (url.pathname === '/auth/v1/user') {
-      if (route.request().method() !== 'GET') { updates++; return route.abort(); }
+      if (route.request().method() === 'PUT') {
+        const body = route.request().postDataJSON();
+        savedPassword = body.password;
+        updates++;
+        return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(user) });
+      }
+      if (route.request().method() !== 'GET') return route.abort();
       userLookups++;
       return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(user) });
+    }
+    if (url.pathname === '/auth/v1/logout') return route.fulfill({ status: 204, headers: cors });
+    if (url.pathname === '/auth/v1/token' && url.searchParams.get('grant_type') === 'password') {
+      const valid = route.request().postDataJSON().password === savedPassword;
+      return route.fulfill({ status: valid ? 200 : 400, headers: cors, contentType: 'application/json', body: JSON.stringify(valid
+        ? { user, access_token: tokenForLogin, refresh_token: 'synthetic-login-refresh', token_type: 'bearer', expires_in: 3600 }
+        : { code: 'invalid_credentials', msg: 'Invalid login credentials' }) });
     }
     if (url.pathname.startsWith('/rest/v1/')) {
       return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: url.pathname === '/rest/v1/profiles' ? 'null' : '[]' });
@@ -1514,6 +1528,7 @@ async function passwordRecoveryRoutingChecks() {
     const accessToken = jwtPart({ alg: 'HS256', typ: 'JWT' }) + '.'
       + jwtPart({ sub: user.id, aud: 'authenticated', role: 'authenticated', iat: now, exp: now + 3600 })
       + '.synthetic-not-a-real-signature';
+    tokenForLogin = accessToken;
     const tokenParams = new URLSearchParams({ access_token: accessToken, refresh_token: 'synthetic-refresh-token', type: 'recovery', token_type: 'bearer', expires_in: '3600', expires_at: String(now + 3600), sb: '' });
     // Mirror Supabase Auth AsRedirectURL: redirectURL + '#' + encoded params.
     // Preserve the outgoing fragment so the old #restablecer implementation
@@ -1529,6 +1544,26 @@ async function passwordRecoveryRoutingChecks() {
     check(updates === 0, 'Opening recovery must not change a password');
     check(await page.locator('#reset-password').getAttribute('type') === 'password', 'Recovery new-password field must be masked');
     check(!(await page.url()).includes('access_token'), 'SDK must remove callback tokens from the address bar');
+    await page.locator('#reset-password').evaluate(input => { input.value = 'Synthetic-New-Password42!'; input.dispatchEvent(new Event('input', { bubbles: true })); });
+    await page.locator('#reset-password-confirm').evaluate(input => { input.value = 'Synthetic-New-Password42!'; input.dispatchEvent(new Event('input', { bubbles: true })); });
+    await page.locator('#reset-password-form').evaluate(form => { form.requestSubmit(); form.requestSubmit(); });
+    await page.waitForFunction(() => location.hash === '#feed', null, { timeout: 10000 });
+    check(updates === 1 && savedPassword === 'Synthetic-New-Password42!', 'Reset form must submit the new password exactly once');
+    check(await page.evaluate(() => !window.ORIGEN_API.hasPasswordRecoverySession()), 'Saving must consume the recovery state');
+    await page.evaluate(() => window.ORIGEN_API.signOut());
+    await page.waitForFunction(() => !window.ORIGEN_API.cache.session);
+    await page.evaluate(() => { location.hash = '#login'; });
+    await page.locator('#login-form').waitFor();
+    await page.locator('#login-form [name="email"]').evaluate((input, email) => { input.value = email; }, user.email);
+    await page.locator('#login-form [name="password"]').evaluate(input => { input.value = 'Synthetic-Old-Password42!'; });
+    await page.locator('#login-form').evaluate(form => form.requestSubmit());
+    await page.locator('#login-error').waitFor();
+    check(await page.evaluate(() => !window.ORIGEN_API.cache.session), 'Synthetic old password must not start a session');
+    await page.locator('#login-form button[type="submit"]').waitFor({ state: 'visible' });
+    await page.locator('#login-form [name="password"]').evaluate(input => { input.value = 'Synthetic-New-Password42!'; });
+    await page.locator('#login-form').evaluate(form => form.requestSubmit());
+    await page.waitForFunction(() => location.hash === '#feed', null, { timeout: 10000 });
+    check(await page.evaluate(id => window.ORIGEN_API.cache.session?.user?.id === id, user.id), 'Real login form and SDK must accept the new synthetic password');
   } finally {
     await page.close();
   }
