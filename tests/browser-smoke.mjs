@@ -199,10 +199,10 @@ async function stagingAuthRedirectChecks() {
       confirmation: window.ORIGEN_API.authRedirect('#login'),
       recovery: window.ORIGEN_API.authRedirect('#restablecer')
     }));
-    check(redirects.confirmation === 'https://origen-cultural-staging.pages.dev/#login',
-      'Staging email confirmation from localhost must return to the deployed Staging login');
-    check(redirects.recovery === 'https://origen-cultural-staging.pages.dev/#restablecer',
-      'Staging password recovery from localhost must return to the deployed Staging reset form');
+    check(redirects.confirmation === 'https://origen-cultural-staging.pages.dev/',
+      'Staging confirmation callback must reserve its fragment for Supabase');
+    check(redirects.recovery === 'https://origen-cultural-staging.pages.dev/',
+      'Staging recovery callback must reserve its fragment for Supabase');
   } finally {
     await page.close();
   }
@@ -1474,23 +1474,61 @@ async function registrationUploadFailureChecks() {
 
 async function passwordRecoveryRoutingChecks() {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true });
+  const authOrigin = 'https://synthetic-callback-qa.supabase.co';
+  let redirectTo = null, userLookups = 0, updates = 0;
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS' };
+  const user = { id: '11111111-1111-4111-8111-111111111111', email: 'recovery@qa.invalid', role: 'authenticated', app_metadata: { provider: 'email' }, user_metadata: {} };
+  // Run the real pinned Supabase SDK and adapter, intercepting ALL synthetic
+  // backend traffic. No email, credentials or real account is used.
+  await page.route(authOrigin + '/**', async route => {
+    const url = new URL(route.request().url());
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    if (url.pathname === '/auth/v1/recover') {
+      redirectTo = url.searchParams.get('redirect_to');
+      return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: '{}' });
+    }
+    if (url.pathname === '/auth/v1/user') {
+      if (route.request().method() !== 'GET') { updates++; return route.abort(); }
+      userLookups++;
+      return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(user) });
+    }
+    if (url.pathname.startsWith('/rest/v1/')) {
+      return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: url.pathname === '/rest/v1/profiles' ? 'null' : '[]' });
+    }
+    return route.abort();
+  });
+  await page.route('**/supabase-client.js', async route => {
+    const response = await route.fetch();
+    const source = (await response.text())
+      .replace(/const PROJECT_URL = ["'][^"']+["'];/, `const PROJECT_URL = '${authOrigin}';`)
+      .replace(/const PUBLISHABLE_KEY = ["'][^"']+["'];/, "const PUBLISHABLE_KEY = 'sb_publishable_synthetic_browser_qa';");
+    await route.fulfill({ response, body: source });
+  });
   try {
-    await page.goto(baseURL + '#login', { waitUntil: 'domcontentloaded', timeout: 30000 });
-    await page.locator('#login-password').waitFor();
-    // Simulate the SDK's verified event after it has consumed the URL tokens.
-    // Password writes remain unavailable in this synthetic browser scenario.
-    await page.evaluate(() => {
-      const api = window.ORIGEN_API;
-      api.hasPasswordRecoverySession = () => true;
-      api.restoreSession = async () => ({ id: '11111111-1111-4111-8111-111111111111', role: 'explorer', name: 'Synthetic QA' });
-      api.updatePassword = async () => { throw new Error('No real password writes in Browser QA'); };
-      window.dispatchEvent(new Event('origen-auth-change'));
-    });
-    await page.locator('#reset-password-form').waitFor();
-    check(await page.evaluate(() => location.hash === '#restablecer'),
-      'Verified recovery event must replace the consumed callback route with reset form');
-    check(await page.locator('#reset-password').getAttribute('type') === 'password',
-      'Recovery callback must open a masked new-password field');
+    await page.goto(baseURL + '#recuperar', { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.locator('#recover-form').waitFor();
+    await page.evaluate(() => window.ORIGEN_API.resetPassword('recovery@qa.invalid'));
+    check(!!redirectTo && new URL(redirectTo).hash === '', 'Outgoing recovery URL must not already contain a fragment');
+    const now = Math.floor(Date.now() / 1000);
+    const jwtPart = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+    const accessToken = jwtPart({ alg: 'HS256', typ: 'JWT' }) + '.'
+      + jwtPart({ sub: user.id, aud: 'authenticated', role: 'authenticated', iat: now, exp: now + 3600 })
+      + '.synthetic-not-a-real-signature';
+    const tokenParams = new URLSearchParams({ access_token: accessToken, refresh_token: 'synthetic-refresh-token', type: 'recovery', token_type: 'bearer', expires_in: '3600', expires_at: String(now + 3600), sb: '' });
+    // Mirror Supabase Auth AsRedirectURL: redirectURL + '#' + encoded params.
+    // Preserve the outgoing fragment so the old #restablecer implementation
+    // reproduces the actual malformed callback rather than mocking an event.
+    const callback = baseURL + new URL(redirectTo).hash + '#' + tokenParams.toString();
+    // A mail link opens a document, not merely an SPA hashchange.
+    await page.goto('about:blank');
+    await page.goto(callback, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.locator('#reset-password-form').waitFor({ timeout: 15000 });
+    check(await page.evaluate(() => location.hash === '#restablecer'), 'Real SDK recovery callback must open reset form');
+    check(await page.evaluate(() => window.ORIGEN_API.hasPasswordRecoverySession()), 'Real SDK must establish a verified recovery state');
+    check(userLookups > 0, 'SDK must validate the callback user against the synthetic Auth API');
+    check(updates === 0, 'Opening recovery must not change a password');
+    check(await page.locator('#reset-password').getAttribute('type') === 'password', 'Recovery new-password field must be masked');
+    check(!(await page.url()).includes('access_token'), 'SDK must remove callback tokens from the address bar');
   } finally {
     await page.close();
   }
