@@ -480,6 +480,7 @@ async function roleChecks(role) {
       'Role guidance distinguishes personal exploration from unverified cultural activity');
   }
   await page.evaluate(() => localStorage.setItem('origen-lang', 'es'));
+  await page.reload({ waitUntil: 'domcontentloaded' });
   await page.goto(baseURL + '#crear', { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForFunction(() => (document.querySelector('#main-content')?.innerText || '').trim().length > 20, null, { timeout: 20000 });
 
