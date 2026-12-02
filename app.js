@@ -1455,7 +1455,7 @@
     <section class="profile-layout">
       <div>
         ${profile.accountType === 'creator' ? profileTrustNotice(profile) : ''}
-        ${profile.story ? `<div class="profile-story"><p class="eyebrow">${es ? 'HISTORIA CULTURAL' : 'CULTURAL STORY'}</p><p>${esc(profile.story)}</p></div>` : ''}
+        ${profile.story ? `<div class="profile-story"><p class="eyebrow">${profile.accountType === 'creator' ? (es ? 'HISTORIA CULTURAL' : 'CULTURAL STORY') : (es ? 'MIS INTERESES CULTURALES' : 'MY CULTURAL INTERESTS')}</p><p>${esc(profile.story)}</p></div>` : ''}
         ${profile.accountType === 'creator' ? `<section class="provider-professional"><div class="provider-prof-head"><div><p class="eyebrow">PERFIL PROFESIONAL CULTURAL</p><h2>${esc(profile.providerHeadline || 'Servicios y conocimiento cultural')}</h2></div>${profile.website ? `<a class="btn secondary" href="${esc(safeExternalUrl(profile.website))}" target="_blank" rel="noopener noreferrer">Visitar sitio web ↗</a>` : ''}</div>${profile.serviceDescription ? `<p class="provider-prof-copy">${esc(profile.serviceDescription)}</p>` : ''}${profile.services && profile.services.length ? `<div class="service-grid">${profile.services.map(service => `<div class="service-chip">${esc(service)}</div>`).join('')}</div>` : `<p class="form-note">Añade tus servicios, talleres, experiencias o conocimientos desde “Editar perfil”.</p>`}<div class="provider-contact-row">${profile.publicEmail ? `<a href="mailto:${esc(profile.publicEmail)}">✉ ${esc(profile.publicEmail)}</a>` : ''}${profile.publicWhatsapp ? `<span>WhatsApp: ${esc(profile.publicWhatsapp)}</span>` : ''}</div></section>` : ''}
         ${profile.categories && profile.categories.length ? `<div class="creator-tags" style="margin:18px 0">${profile.categories.map(cat => `<span>${esc(cat)}</span>`).join('')}</div>` : ''}
         <div style="margin-top:40px">
@@ -1661,6 +1661,21 @@
   }
 
   /* ── EDIT PROFILE ────────────────────────────────────────── */
+  function roleProfileCopy(accountType) {
+    const L = (es, en) => state.lang === 'es' ? es : en;
+    return accountType === 'creator' ? {
+      storyLabel: L('Tu historia cultural', 'Your cultural story'),
+      storyPrompt: L('¿Qué cultura o tradición compartes y qué deseas enseñar o dar a conocer?', 'What culture or tradition do you share, and what would you like others to learn?'),
+      categoriesLabel: L('Categorías de tu actividad cultural', 'Categories of your cultural activity'),
+      summary: L('Compartes tu actividad, conocimientos o tradiciones como Agente Cultural. Esto no implica verificación ni representación oficial.', 'You share your practice, knowledge or traditions as a Cultural Agent. This does not imply verification or official representation.')
+    } : {
+      storyLabel: L('Sobre ti y lo que quieres descubrir', 'About you and what you want to discover'),
+      storyPrompt: L('¿Qué culturas te interesan, qué te gustaría aprender y qué experiencias buscas?', 'Which cultures interest you, what would you like to learn, and what experiences are you looking for?'),
+      categoriesLabel: L('Tus intereses culturales', 'Your cultural interests'),
+      summary: L('Como Explorador Cultural descubres, aprendes y conectas con Agentes Culturales. No necesitas representar a una comunidad ni ofrecer servicios.', 'As a Cultural Explorer, you discover, learn and connect with Cultural Agents. You do not need to represent a community or offer services.')
+    };
+  }
+
   function editProfileView() {
     const user = me();
     const es = state.lang === 'es';
@@ -1668,6 +1683,7 @@
     if (!user) { go('login'); return ''; }
     const CATS = [['Artesanía y tradición','Crafts and tradition'],['Gastronomía ancestral','Ancestral gastronomy'],['Música y danza','Music and dance'],['Territorio y patrimonio','Territory and heritage'],['Arte y cultura','Art and culture'],['Educación cultural','Cultural education'],['Comunidad','Community']];
     const userCats = user.categories || [];
+    const roleCopy = roleProfileCopy(user.accountType);
     return `<section class="page-hero" style="min-height:200px">
       <div class="section-inner">
         <p class="eyebrow">${L('MI CUENTA','MY ACCOUNT')}</p>
@@ -1689,13 +1705,14 @@
           <button class="btn secondary" type="button" data-file-trigger="edit-cover-input">${L('Cambiar portada','Change cover')}</button>
         </div>
       </div>
+      <p class="role-profile-summary">${esc(roleCopy.summary)}</p>
       <form class="form-grid" id="edit-form">
         <div class="form-field"><label>${L('Nombre','Name')}</label><input name="name" value="${esc(user.name || '')}"></div>
         ${locationFieldsMarkup(user, L, false)}
         ${user.accountType === 'creator' ? `<div class="form-field full"><label>${L('Cultura, comunidad o tradición que compartes','Culture, community or tradition you share')}</label><input name="culturalIdentity" maxlength="180" value="${esc(user.culturalIdentity || '')}" placeholder="${L('Ej. danza andina ecuatoriana','e.g. Ecuadorian Andean dance')}"><small class="form-note">${L('Describe tu actividad; no implica representar oficialmente a toda una comunidad.','Describe your activity; this does not imply official representation of an entire community.')}</small></div>` : ''}
-        <div class="form-field full"><label>${L('Tu historia cultural','Your cultural story')}</label><textarea name="story" rows="4" placeholder="${L('¿Quién eres, qué representas y qué deseas compartir?','Who are you, what do you represent, and what would you like to share?')}">${esc(user.story || '')}</textarea></div>
+        <div class="form-field full"><label>${roleCopy.storyLabel}</label><textarea name="story" rows="4" placeholder="${roleCopy.storyPrompt}">${esc(user.story || '')}</textarea></div>
         <div class="form-field full">
-          <label>${L('Categorías culturales','Cultural categories')}</label>
+          <label>${roleCopy.categoriesLabel}</label>
           <div class="cat-chips">${CATS.map(([cat, label]) => `<button type="button" class="chip${userCats.includes(cat) ? ' active' : ''}" data-cat="${cat}">${es ? cat : label}</button>`).join('')}</div>
         </div>
         ${user.accountType === 'creator' ? `<p class="eyebrow" style="grid-column:1/-1;margin-bottom:4px">${L('PERFIL PROFESIONAL CULTURAL','CULTURAL PROFESSIONAL PROFILE')}</p><div class="form-field full"><label>${L('Titular profesional','Professional headline')}</label><input name="providerHeadline" maxlength="180" value="${esc(user.providerHeadline || '')}" placeholder="${L('Ej. Talleres de bordado tradicional y educación cultural','E.g. Traditional embroidery workshops and cultural education')}"></div><div class="form-field full"><label>${L('Servicios / oferta cultural','Services / cultural offering')}</label><input name="services" value="${esc((user.services || []).join(', '))}" placeholder="${L('Talleres, piezas por encargo, demostraciones, charlas','Workshops, commissions, demonstrations, talks')}"></div><div class="form-field full"><label>${L('Descripción de servicios','Service description')}</label><textarea name="serviceDescription" rows="3" maxlength="4000" placeholder="${L('Explica qué ofreces, para quién y cómo pueden contactarte.','Describe what you offer, who it is for, and how people can contact you.')}">${esc(user.serviceDescription || '')}</textarea></div>` : ''}
@@ -1728,7 +1745,7 @@
       '<input id="location-city-search" type="search" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="location-city-options" data-location-search="city" placeholder="' + L('Escribe para buscar una ciudad','Type to search cities') + '" value="' + esc(cityLabel) + '"' + req + (country ? '' : ' disabled') + '>' +
       '<input type="hidden" name="cityGeonameId" value="' + esc(data.cityGeonameId || '') + '">' +
       '<div id="location-city-options" class="location-options" role="listbox" hidden></div></div><small class="form-note">' +
-      L('Elige dónde vive el Agente Cultural o dónde puedes encontrar sus actividades.','Choose where the Cultural Agent is based or where you can attend their activities.') + '</small></div>';
+      L('Indica tu ciudad actual para descubrir cultura cercana. Tu ubicación no significa que representes a su comunidad.', 'Choose your current city to discover nearby culture. Your location does not mean you represent its community.') + '</small></div>';
   }
 
   function selectedLocation(form) {
@@ -1854,6 +1871,7 @@
   function registerView() {
     const step  = state.regStep;
     const d     = state.regData;
+    const roleCopy = roleProfileCopy(d.accountType);
     const es    = state.lang === 'es';
     const L     = (esText, enText) => es ? esText : enText;
     const steps = es
@@ -1932,9 +1950,10 @@
       </div>`;
     } else if (step === 4) {
       body = `<form class="form-grid" id="reg-story">
-        ${d.accountType === 'creator' ? `<div class="form-field full"><label>${L('Cultura, comunidad o tradición que compartes *','Culture, community or tradition you share *')}</label><input name="culturalIdentity" required maxlength="180" value="${esc(d.culturalIdentity || '')}" placeholder="${L('Ej. danza andina ecuatoriana','e.g. Ecuadorian Andean dance')}"><small class="form-note">${L('Describe lo que compartes; esto no implica representar oficialmente a toda una comunidad.','Describe what you share; this does not mean you officially represent an entire community.')}</small></div>` : ''}<div class="form-field full"><label>${L('Tu historia cultural','Your cultural story')}</label><textarea name="story" rows="4" placeholder="${L('¿Quién eres, qué representas y qué deseas compartir con el mundo?','Who are you, what do you represent, and what would you like to share with the world?')}">${esc(d.story || '')}</textarea></div>
+        <p class="form-note full" style="grid-column:1/-1">${esc(roleCopy.summary)}</p>
+        ${d.accountType === 'creator' ? `<div class="form-field full"><label>${L('Cultura, comunidad o tradición que compartes *','Culture, community or tradition you share *')}</label><input name="culturalIdentity" required maxlength="180" value="${esc(d.culturalIdentity || '')}" placeholder="${L('Ej. danza andina ecuatoriana','e.g. Ecuadorian Andean dance')}"><small class="form-note">${L('Describe lo que compartes; esto no implica representar oficialmente a toda una comunidad.','Describe what you share; this does not mean you officially represent an entire community.')}</small></div>` : ''}<div class="form-field full"><label>${roleCopy.storyLabel}</label><textarea name="story" rows="4" placeholder="${roleCopy.storyPrompt}">${esc(d.story || '')}</textarea></div>
         <div class="form-field full">
-          <label>${L('Categorías culturales','Cultural categories')}</label>
+          <label>${roleCopy.categoriesLabel}</label>
           <div class="cat-chips">${CATS.map(([value,enLabel]) => `<button type="button" class="chip${(d.categories || []).includes(value) ? ' active' : ''}" data-cat="${value}" aria-pressed="${(d.categories || []).includes(value)}">${es ? value : enLabel}</button>`).join('')}</div>
         </div>
         ${d.accountType === 'creator' ? `<div class="form-field full"><label>${L('¿Qué ofreces como Agente Cultural?','What do you offer as a Cultural Agent?')}</label><input name="providerHeadline" maxlength="180" value="${esc(d.providerHeadline || '')}" placeholder="${L('Ej. Talleres de bordado tradicional y educación cultural','e.g. Traditional embroidery workshops and cultural education')}"></div><div class="form-field full"><label>${L('Servicios / oferta cultural','Services / cultural offering')}</label><input name="services" value="${esc((d.services || []).join(', '))}" placeholder="${L('Talleres, artesanía, demostraciones, charlas','Workshops, crafts, demonstrations, talks')}"></div><div class="form-field full"><label>${L('Descripción de tus servicios','Service description')}</label><textarea name="serviceDescription" rows="3" maxlength="4000" placeholder="${L('Describe cómo aportas valor cultural y cómo pueden conocerte o contratarte.','Describe the cultural value you provide and how people can learn more or work with you.')}">${esc(d.serviceDescription || '')}</textarea></div>` : ''}
