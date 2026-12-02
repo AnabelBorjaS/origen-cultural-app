@@ -8,6 +8,7 @@ const visualPreviewOnly = process.env.ORIGEN_VISUAL_PREVIEW_ONLY === '1';
 
 const runtimeEntries = [
   'index.html',
+  'auth-form-guard.js',
   'runtime-config.js',
   'locations.js',
   'app.js',
@@ -217,6 +218,7 @@ if (forbidden.length) {
 
 const textRuntime = [
   'index.html',
+  'auth-form-guard.js',
   'runtime-config.js',
   'locations.js',
   'app.js',

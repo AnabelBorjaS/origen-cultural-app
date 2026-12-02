@@ -1899,7 +1899,7 @@
         </button>
       </div>`;
     } else if (step === 2) {
-      body = `<form class="form-grid" id="reg-basic">
+      body = `<form class="form-grid" id="reg-basic" method="post">
         <div class="form-field"><label>${L('Nombre completo *','Full name *')}</label><input name="name" required autocomplete="name" value="${esc(d.name || '')}"></div>
         <div class="form-field"><label>${L('Correo electrónico *','Email address *')}</label><input type="email" name="email" required autocomplete="email" value="${esc(d.email || '')}"></div>
         <div class="form-field"><label for="register-password">${L('Contraseña *','Password *')}</label>${passwordFieldMarkup('password', 'register-password', 'new-password', 8)}</div>
@@ -2028,7 +2028,7 @@
         ${state.registrationNotice ? '<div class="registration-email-notice" role="status">' + (es
           ? 'Cuenta creada. Enviamos un correo de confirmación a <strong>' + esc(state.registrationNotice) + '</strong>. Confirma tu correo antes de iniciar sesión y revisa spam o correo no deseado.'
           : 'Account created. We sent a confirmation email to <strong>' + esc(state.registrationNotice) + '</strong>. Confirm your email before signing in; check spam or junk too.') + '</div>' : ''}
-        <form class="form-grid" id="login-form">
+        <form class="form-grid" id="login-form" method="post">
           <div class="form-field full"><label>${es ? 'Correo electrónico' : 'Email address'}</label><input type="email" name="email" required autocomplete="email"></div>
           <div class="form-field full"><label for="login-password">${es ? 'Contraseña' : 'Password'}</label>${passwordFieldMarkup('password', 'login-password', 'current-password')}</div>
           <div id="login-error" role="alert" aria-live="assertive" style="display:none;grid-column:1/-1"><p style="color:#c0392b;font-size:13px">${es ? 'Correo o contraseña incorrectos.' : 'Incorrect email or password.'}</p></div>
@@ -2049,7 +2049,7 @@
       <a href="#inicio" class="auth-brand"><img src="assets/logo-lockup.svg" alt="Origen Cultural"></a>
       <h2>${es ? 'Recuperar contraseña' : 'Reset your password'}</h2>
       <p class="auth-sub">${es ? 'Te enviaremos un enlace seguro para restablecerla.' : 'We will send you a secure password-reset link.'}</p>
-      <form class="form-grid" id="recover-form">
+      <form class="form-grid" id="recover-form" method="post">
         <div class="form-field full"><label>${es ? 'Correo electrónico' : 'Email address'}</label><input type="email" name="email" required autocomplete="email"></div>
         <div id="recover-status" class="form-field full" role="status" aria-live="polite"></div>
         ${captchaSlot('recovery')}
@@ -2066,7 +2066,7 @@
       <a href="#inicio" class="auth-brand"><img src="assets/logo-lockup.svg" alt="Origen Cultural"></a>
       <h2>${es ? 'Nueva contraseña' : 'New password'}</h2>
       <p class="auth-sub">${es ? 'Crea una contraseña nueva para tu cuenta ORIGEN.' : 'Create a new password for your ORIGEN account.'}</p>
-      <form class="form-grid" id="reset-password-form">
+      <form class="form-grid" id="reset-password-form" method="post">
         <div class="form-field full"><label for="reset-password">${es ? 'Nueva contraseña' : 'New password'}</label>${passwordFieldMarkup('password', 'reset-password', 'new-password', 8)}</div>
         <div class="form-field full"><label for="reset-password-confirm">${es ? 'Confirma tu nueva contraseña' : 'Confirm new password'}</label>${passwordFieldMarkup('passwordConfirm', 'reset-password-confirm', 'new-password', 8)}</div>
         <div id="reset-status" class="form-field full" role="status" aria-live="polite"></div>
@@ -2113,7 +2113,7 @@
     return `<div class="auth-page"><div class="auth-card">
       <h2>${es ? 'Cambiar contraseña' : 'Change password'}</h2>
       <p class="auth-sub">${es ? 'Confirma tu contraseña actual y elige una nueva. ORIGEN nunca te pedirá tu contraseña por correo.' : 'Confirm your current password and choose a new one. ORIGEN will never ask for your password by email.'}</p>
-      <form class="form-grid" id="change-password-form">
+      <form class="form-grid" id="change-password-form" method="post">
         <div class="form-field full"><label for="change-current-password">${es ? 'Contraseña actual' : 'Current password'}</label>${passwordFieldMarkup('currentPassword', 'change-current-password', 'current-password')}</div>
         <div class="form-field full"><label for="change-new-password">${es ? 'Nueva contraseña' : 'New password'}</label>${passwordFieldMarkup('password', 'change-new-password', 'new-password', 8)}</div>
         <div class="form-field full"><label for="change-confirm-password">${es ? 'Confirmar nueva contraseña' : 'Confirm new password'}</label>${passwordFieldMarkup('passwordConfirm', 'change-confirm-password', 'new-password', 8)}</div>
