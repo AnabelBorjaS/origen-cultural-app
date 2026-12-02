@@ -28,6 +28,7 @@
     regStep: 1,
     regData: {},
     registrationNotice: '',
+    registrationMediaPending: false,
     passwordUpdatedNotice: false,
     createData: { type: 'photo', media: [], files: [], tags: [], contentPurpose: 'education', videoDurationSeconds: null },
     openComments: new Set(),
@@ -1247,6 +1248,7 @@
     return `<div class="feed-layout">
       ${storiesRow()}
       <div class="feed-col">
+        ${!user.avatar ? `<section class="profile-media-notice" aria-label="${es ? 'Completa tu perfil' : 'Complete your profile'}"><h2>${es ? 'Añade tu foto de perfil' : 'Add your profile photo'}</h2><p>${es ? 'Tu cuenta todavía no tiene una foto guardada. Puedes añadirla junto con tu portada desde Editar perfil.' : 'Your account does not have a saved photo yet. Add it and your cover from Edit profile.'}</p><a class="btn" href="#editar-perfil">${es ? 'Añadir mi foto' : 'Add my photo'}</a></section>` : ''}
         <div class="feed-hdr">
           <div class="feed-hdr-copy">
             <p class="eyebrow">${es ? 'TU ESPACIO CULTURAL' : 'YOUR CULTURAL SPACE'}</p>
@@ -1909,6 +1911,10 @@
       </form>`;
     } else if (step === 3) {
       body = `<div class="upload-section">
+        <div class="profile-media-notice" role="note">
+          <h3>${L('Vista previa de tus imágenes','Preview your images')}</h3>
+          <p>${L('Seleccionar una imagen aquí todavía no la guarda. Si debes confirmar tu correo, tendrás que volver a seleccionar la foto y la portada desde Editar perfil después de iniciar sesión.', 'Selecting an image here does not save it yet. If email confirmation is required, select your photo and cover again from Edit profile after signing in.')}</p>
+        </div>
         <div class="upload-zone" id="reg-avatar-zone">
           ${d.avatar ? `<img src="${esc(safeMediaUrl(d.avatar))}" class="edit-avatar-preview" alt="${L('Foto de perfil','Profile photo')}">` : `<div class="upload-placeholder"><span aria-hidden="true">+</span><p>${L('Foto de perfil','Profile photo')}</p><small>${L('Opcional','Optional')}</small></div>`}
           <input type="file" id="reg-avatar-input" accept="image/jpeg,image/png,image/webp" style="display:none">
@@ -2029,6 +2035,7 @@
         ${state.registrationNotice ? '<div class="registration-email-notice" role="status">' + (es
           ? 'Cuenta creada. Enviamos un correo de confirmación a <strong>' + esc(state.registrationNotice) + '</strong>. Confirma tu correo antes de iniciar sesión y revisa spam o correo no deseado.'
           : 'Account created. We sent a confirmation email to <strong>' + esc(state.registrationNotice) + '</strong>. Confirm your email before signing in; check spam or junk too.') + '</div>' : ''}
+        ${state.registrationMediaPending ? `<div class="profile-media-notice" role="status"><h3>${es ? 'Tus imágenes aún no se han guardado' : 'Your images have not been saved yet'}</h3><p>${es ? 'Después de confirmar tu correo e iniciar sesión, abre Editar perfil y selecciona de nuevo tu foto y portada.' : 'After confirming your email and signing in, open Edit profile and select your photo and cover again.'}</p></div>` : ''}
         ${state.passwordUpdatedNotice ? `<div class="password-success-notice" role="status"><h3>${es ? 'Contraseña actualizada' : 'Password updated'}</h3><p>${es ? 'Inicia sesión con tu nueva contraseña para continuar.' : 'Sign in with your new password to continue.'}</p></div>` : ''}
         <form class="form-grid" id="login-form" method="post">
           <div class="form-field full"><label>${es ? 'Correo electrónico' : 'Email address'}</label><input type="email" name="email" required autocomplete="email"></div>
@@ -2219,7 +2226,7 @@
 
       <article class="passport-card">
         <div class="passport-head"><img class="passport-logo" src="assets/logo-lockup.svg" alt="Origen Cultural"><div class="passport-id">${es ? 'PASAPORTE CULTURAL<br>COLECCIÓN PERSONAL' : 'CULTURAL PASSPORT<br>PERSONAL COLLECTION'}</div></div>
-        <div class="passport-person"><div class="avatar">${init}</div><div><p class="eyebrow">${user && user.accountType === 'creator' ? (es ? 'AGENTE CULTURAL' : 'CULTURAL AGENT') : (es ? 'EXPLORADOR CULTURAL' : 'CULTURAL EXPLORER')}</p><h2>${esc(name)}</h2><p>${user && user.location ? esc(user.location) : (es ? 'Explorando cultura viva alrededor del mundo' : 'Exploring living culture around the world')}</p></div></div>
+        <div class="passport-person">${user ? avatarEl(user, 'lg') : `<div class="avatar">${init}</div>`}<div><p class="eyebrow">${user && user.accountType === 'creator' ? (es ? 'AGENTE CULTURAL' : 'CULTURAL AGENT') : (es ? 'EXPLORADOR CULTURAL' : 'CULTURAL EXPLORER')}</p><h2>${esc(name)}</h2><p>${user && user.location ? esc(user.location) : (es ? 'Explorando cultura viva alrededor del mundo' : 'Exploring living culture around the world')}</p></div></div>
         <div class="passport-progress">
           <div class="progress-stat"><strong>${collected.length}</strong><span>${es ? 'Perfiles en tu colección' : 'Profiles in your collection'}</span></div>
           <div class="progress-stat"><strong>${countries.length}</strong><span>${es ? 'Países descubiertos' : 'Countries discovered'}</span></div>
@@ -3091,6 +3098,7 @@
         await doLogin(email, password, captchaToken);
         state.authReturnRoute = null;
         state.registrationNotice = '';
+        state.registrationMediaPending = false;
         state.passwordUpdatedNotice = false;
         updateShell();
         go(returnRoute || 'feed');
@@ -3381,6 +3389,7 @@
           resetTurnstile('signup');
           const requiresConfirmation = result.requiresEmailConfirmation;
           const registrationEmail = state.regData.email || '';
+          state.registrationMediaPending = !!requiresConfirmation && !!(state.regData.avatarFile || state.regData.coverFile);
           releasePreview(state.regData.avatar);
           releasePreview(state.regData.cover);
           state.regStep = 1; state.regData = {};
