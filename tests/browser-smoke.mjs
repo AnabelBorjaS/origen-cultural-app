@@ -292,6 +292,7 @@ async function mobileChecks() {
   await password.fill('ExampleSecure2026!');
   await password.press('Enter');
   await page.locator('#reg-avatar-input').waitFor({ state: 'attached', timeout: 8000 });
+  check((await page.locator('.upload-section > .profile-media-notice').innerText()).includes('todavía no la guarda'), 'Signup must clearly distinguish selected images from saved images');
   const currentSignupStep = await page.locator('.wizard-label').innerText();
   check(/(?:paso|step)\s+3\b/i.test(currentSignupStep),
     'Pressing Enter in mobile signup should advance to step 3 (actual: ' + currentSignupStep + ')');
@@ -1054,7 +1055,8 @@ async function profileMediaRollbackChecks() {
       location: 'QA Territory', story: '', avatar: '', cover: '', links: {},
       categories: [], services: []
     };
-    window.__origenProfileQA = { uploads: [], removed: [], saved: 0 };
+    Object.assign(user, JSON.parse(localStorage.getItem('origen-synthetic-profile-media') || '{}'));
+    window.__origenProfileQA = { uploads: [], removed: [], saved: 0, failCover: true };
     let currentApi;
     Object.defineProperty(window, 'ORIGEN_API', {
       configurable: true,
@@ -1073,14 +1075,17 @@ async function profileMediaRollbackChecks() {
         api.loadPostInteractions = async () => null;
         api.upload = async (bucket) => {
           window.__origenProfileQA.uploads.push(bucket);
-          if (bucket === 'covers') throw new Error('Simulated cover upload failure');
-          return 'https://xwkjvoyicrrwjybjolld.supabase.co/storage/v1/object/public/avatars/' + user.id + '/qa-avatar.webp';
+          if (bucket === 'covers' && window.__origenProfileQA.failCover) throw new Error('Simulated cover upload failure');
+          return 'https://synthetic-profile-qa.supabase.co/storage/v1/object/public/' + bucket + '/' + user.id + '/qa-image.webp';
         };
         api.removeOwnMedia = async url => {
           window.__origenProfileQA.removed.push(url);
           return true;
         };
-        api.updateMyProfile = async () => {
+        api.updateMyProfile = async (changes, expectedUserId) => {
+          if (expectedUserId !== user.id) throw new Error('Unexpected account');
+          Object.assign(user, changes);
+          localStorage.setItem('origen-synthetic-profile-media', JSON.stringify({ avatar: user.avatar, cover: user.cover }));
           window.__origenProfileQA.saved++;
           return user;
         };
@@ -1088,8 +1093,10 @@ async function profileMediaRollbackChecks() {
     });
   });
 
+  await page.route('https://synthetic-profile-qa.supabase.co/**', route => route.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aV1cAAAAASUVORK5CYII=', 'base64') }));
   try {
-    await page.goto(baseURL + '#editar-perfil', { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.goto(baseURL + '#feed', { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.locator('.profile-media-notice a[href="#editar-perfil"]').click();
     await page.locator('#edit-form').waitFor({ timeout: 12000 });
     await page.locator('#edit-avatar-input').setInputFiles({
       name: 'avatar.webp', mimeType: 'image/webp',
@@ -1108,6 +1115,23 @@ async function profileMediaRollbackChecks() {
       'Failed cover upload must remove previously uploaded avatar');
     check(await page.locator('#edit-form').count() === 1,
       'Failed profile media upload should keep edit form available for retry');
+    await page.evaluate(() => { window.__origenProfileQA.failCover = false; });
+    await page.locator('#edit-form button[type="submit"]').click();
+    await page.waitForFunction(() => location.hash === '#mi-perfil');
+    const avatarPath = '/avatars/dddddddd-dddd-4ddd-8ddd-dddddddddddd/qa-image.webp';
+    const hasAvatar = () => page.locator('.profile-hero img[data-avatar-fallback]').getAttribute('src');
+    check((await hasAvatar()).includes(avatarPath), 'Saved avatar must appear on the profile');
+    check((await page.locator('#profile-button').evaluate(el => el.style.backgroundImage)).includes(avatarPath), 'Saved avatar must appear in navigation');
+    await page.evaluate(() => { location.hash = '#feed'; });
+    await page.locator('.story-ring.own img').waitFor();
+    check(await page.locator('.profile-media-notice').count() === 0, 'Saved avatar must remove the missing-photo reminder');
+    await page.evaluate(() => { location.hash = '#pasaporte'; });
+    await page.locator('.passport-person img').waitFor();
+    check((await page.locator('.passport-person img').getAttribute('src')).includes(avatarPath), 'Passport must use saved profile photo');
+    await page.goto(baseURL + '#mi-perfil', { waitUntil: 'domcontentloaded' });
+    await page.locator('.profile-hero img[data-avatar-fallback]').waitFor();
+    check((await hasAvatar()).includes(avatarPath), 'Restored profile must retain avatar after reload');
+
   } catch (error) {
     failures.push('Profile media rollback regression: ' + (error?.message || error));
   } finally {
