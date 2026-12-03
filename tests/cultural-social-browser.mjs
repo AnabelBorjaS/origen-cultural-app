@@ -31,7 +31,7 @@ try {
     assert.equal(await follow.getAttribute('aria-busy'), 'true');
     await page.evaluate(() => window.__socialQA.complete());
     await page.waitForFunction(() => document.querySelector('[data-fuser]')?.getAttribute('aria-pressed') === 'true');
-    assert.equal(await follow.innerText(), lang === 'es' ? 'Siguiendo' : 'Following');
+    assert.equal((await follow.textContent()).trim(), lang === 'es' ? 'Siguiendo' : 'Following');
     assert.ok(await follow.evaluate(el => el === document.activeElement), 'Following retains keyboard focus');
     assert.equal(await follow.isEnabled(), true);
     await page.evaluate(() => { location.hash = '#explorar'; });
