@@ -3016,6 +3016,7 @@
         }
         const uid = me()?.id;
         const sameAccount = () => me()?.id === uid && window.ORIGEN_API?.cache?.session?.user?.id === uid;
+        const hadFocus = document.activeElement === btn;
         pending = true;
         btn.disabled = true;
         btn.setAttribute('aria-busy', 'true');
@@ -3035,9 +3036,8 @@
             ? (active ? L('Perfil guardado en tu Pasaporte Cultural.', 'Profile saved to your Cultural Passport.') : L('Perfil eliminado de guardados.', 'Profile removed from saved profiles.'))
             : (active ? L('Ahora sigues este perfil cultural.', 'You are now following this cultural profile.') : L('Dejaste de seguir este perfil.', 'You unfollowed this profile.')));
           if (favorite) {
-            const restoreFocus = document.activeElement === btn;
             render(currentRoute(), false);
-            if (restoreFocus) [...document.querySelectorAll('[data-favorite]')]
+            if (hadFocus) [...document.querySelectorAll('[data-favorite]')]
               .find(button => button.dataset.favorite === ref)?.focus();
           } else {
             document.querySelectorAll('[data-fuser]').forEach(button => {
@@ -3053,6 +3053,7 @@
           pending = false;
           btn.disabled = false;
           btn.removeAttribute('aria-busy');
+          if (hadFocus && sameAccount() && btn.isConnected) btn.focus();
         }
       });
     });
