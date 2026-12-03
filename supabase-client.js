@@ -337,17 +337,21 @@
     return cache.follows;
   }
 
-  async function toggleFollow(culturalProfileId) {
+  async function toggleCulturalConnection(table, culturalProfileId, expectedUserId, refresh) {
     const uid = cache.session?.user?.id;
-    if (!uid) throw new Error('Debes iniciar sesión.');
-    const exists = cache.follows.includes(culturalProfileId);
+    if (!uid || uid !== expectedUserId) throw new Error('ORIGEN_SESSION_CHANGED');
+    const exists = cache[table].includes(culturalProfileId);
     const query = exists
-      ? client.from('follows').delete().eq('user_id', uid).eq('cultural_profile_id', culturalProfileId)
-      : client.from('follows').insert({ user_id: uid, cultural_profile_id: culturalProfileId });
+      ? client.from(table).delete().eq('user_id', uid).eq('cultural_profile_id', culturalProfileId)
+      : client.from(table).insert({ user_id: uid, cultural_profile_id: culturalProfileId });
     const { error } = await query;
     if (error) throw error;
-    await myFollows();
+    if (cache.session?.user?.id === uid) await refresh();
     return !exists;
+  }
+
+  function toggleFollow(culturalProfileId, expectedUserId) {
+    return toggleCulturalConnection('follows', culturalProfileId, expectedUserId, myFollows);
   }
 
   async function myFavorites() {
@@ -360,19 +364,9 @@
     return cache.favorites;
   }
 
-  async function toggleFavorite(culturalProfileId) {
-    const uid = cache.session?.user?.id;
-    if (!uid) throw new Error('Debes iniciar sesión.');
-    const exists = cache.favorites.includes(culturalProfileId);
-    const query = exists
-      ? client.from('favorites').delete().eq('user_id', uid).eq('cultural_profile_id', culturalProfileId)
-      : client.from('favorites').insert({ user_id: uid, cultural_profile_id: culturalProfileId });
-    const { error } = await query;
-    if (error) throw error;
-    await myFavorites();
-    return !exists;
+  function toggleFavorite(culturalProfileId, expectedUserId) {
+    return toggleCulturalConnection('favorites', culturalProfileId, expectedUserId, myFavorites);
   }
-
 
   function mapPostRow(p) {
     return {

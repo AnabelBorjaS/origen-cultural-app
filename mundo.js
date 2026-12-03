@@ -670,6 +670,10 @@ window.MundoCultural = (() => {
         const api = window.ORIGEN_API;
         const session = api?.cache?.session || null;
         if (!session) { window.location.hash = '#login'; return; }
+        if (btn.disabled) return;
+        const uid = session.user.id;
+        const sameAccount = () => api.cache.session?.user?.id === uid;
+        btn.disabled = true;
 
         const ref = btn.dataset.mundoFollow;
         const kind = btn.dataset.kind;
@@ -687,17 +691,21 @@ window.MundoCultural = (() => {
             culturalProfile = data;
           }
 
+          if (!btn.isConnected || !sameAccount()) return;
           if (!culturalProfile) {
             _toast(isEnglish() ? 'Following is not available for this profile yet.' : 'Este seguimiento todavía no está disponible para este perfil.');
             return;
           }
 
-          const wasFollowing = (api.cache.follows || []).includes(culturalProfile.id);
-          await api.toggleFollow(culturalProfile.id);
-          btn.textContent = wasFollowing ? (isEnglish() ? '+ Follow' : '+ Seguir') : (isEnglish() ? 'Following' : 'Siguiendo');
-          btn.classList.toggle('on', !wasFollowing);
+          const following = await api.toggleFollow(culturalProfile.id, uid);
+          if (!btn.isConnected || !sameAccount()) return;
+          btn.textContent = following ? (isEnglish() ? 'Following' : 'Siguiendo') : (isEnglish() ? '+ Follow' : '+ Seguir');
+          btn.classList.toggle('on', following);
         } catch (error) {
-          _toast(error?.message || (isEnglish() ? 'We could not update the follow.' : 'No pudimos actualizar el seguimiento.'));
+          if (!btn.isConnected || !sameAccount() || error?.message === 'ORIGEN_SESSION_CHANGED') return;
+          _toast(isEnglish() ? 'We could not update the follow.' : 'No pudimos actualizar el seguimiento.');
+        } finally {
+          btn.disabled = false;
         }
       });
     });
