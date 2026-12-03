@@ -337,17 +337,37 @@
     return cache.follows;
   }
 
-  async function toggleFollow(culturalProfileId) {
+  const relationMutations = new Map();
+
+  async function toggleCulturalRelation(table, field, culturalProfileId, expectedUserId) {
     const uid = cache.session?.user?.id;
-    if (!uid) throw new Error('Debes iniciar sesión.');
-    const exists = cache.follows.includes(culturalProfileId);
-    const query = exists
-      ? client.from('follows').delete().eq('user_id', uid).eq('cultural_profile_id', culturalProfileId)
-      : client.from('follows').insert({ user_id: uid, cultural_profile_id: culturalProfileId });
-    const { error } = await query;
-    if (error) throw error;
-    await myFollows();
-    return !exists;
+    if (!uid || (expectedUserId && expectedUserId !== uid)) {
+      throw new Error('La sesión cambió; inicia sesión de nuevo.');
+    }
+    const key = `${uid}:${table}:${culturalProfileId}`;
+    if (relationMutations.has(key)) return relationMutations.get(key);
+    const exists = cache[field].includes(culturalProfileId);
+    const pending = (async () => {
+      const query = exists
+        ? client.from(table).delete().eq('user_id', uid).eq('cultural_profile_id', culturalProfileId)
+        : client.from(table).insert({ user_id: uid, cultural_profile_id: culturalProfileId });
+      const { error } = await query;
+      if (error) throw error;
+      if (cache.session?.user?.id !== uid) throw new Error('La sesión cambió.');
+      // The mutation is confirmed. Update only this account's known membership;
+      // an unrelated refresh failure must not turn a committed save into a retry.
+      const values = new Set(cache[field]);
+      if (exists) values.delete(culturalProfileId); else values.add(culturalProfileId);
+      cache[field] = [...values];
+      return !exists;
+    })();
+    relationMutations.set(key, pending);
+    try { return await pending; }
+    finally { if (relationMutations.get(key) === pending) relationMutations.delete(key); }
+  }
+
+  async function toggleFollow(culturalProfileId, expectedUserId = null) {
+    return toggleCulturalRelation('follows', 'follows', culturalProfileId, expectedUserId);
   }
 
   async function myFavorites() {
@@ -360,17 +380,8 @@
     return cache.favorites;
   }
 
-  async function toggleFavorite(culturalProfileId) {
-    const uid = cache.session?.user?.id;
-    if (!uid) throw new Error('Debes iniciar sesión.');
-    const exists = cache.favorites.includes(culturalProfileId);
-    const query = exists
-      ? client.from('favorites').delete().eq('user_id', uid).eq('cultural_profile_id', culturalProfileId)
-      : client.from('favorites').insert({ user_id: uid, cultural_profile_id: culturalProfileId });
-    const { error } = await query;
-    if (error) throw error;
-    await myFavorites();
-    return !exists;
+  async function toggleFavorite(culturalProfileId, expectedUserId = null) {
+    return toggleCulturalRelation('favorites', 'favorites', culturalProfileId, expectedUserId);
   }
 
 

@@ -2994,62 +2994,73 @@
     bindFollowButtons(newCard);
   }
 
-  /* Favorites (directory profiles) */
-  function bindFavorites() {
-    document.querySelectorAll('[data-favorite]').forEach(btn => {
-      btn.addEventListener('click', async e => {
-        e.preventDefault(); e.stopPropagation();
-        if (!isAuth()) { showToast('Inicia sesión para guardar perfiles.'); go('login'); return; }
-        const ref = btn.dataset.favorite;
+  /* Account-bound, duplicate-safe cultural profile interactions. */
+  function bindCulturalRelationButtons(root, kind) {
+    const favorite = kind === 'favorite';
+    const selector = favorite ? '[data-favorite]' : '[data-fuser]';
+    const L = (es, en) => state.lang === 'es' ? es : en;
+    root.querySelectorAll(selector).forEach(btn => {
+      let pending = false;
+      const ref = favorite ? btn.dataset.favorite : btn.dataset.fuser;
+      const refs = favorite ? remoteFavoriteRefs() : remoteFollowRefs();
+      btn.setAttribute('aria-pressed', String(refs.includes(ref)));
+      if (favorite) btn.setAttribute('aria-label', refs.includes(ref)
+        ? L('Quitar perfil de guardados', 'Remove saved cultural profile')
+        : L('Guardar perfil cultural', 'Save cultural profile'));
+      btn.addEventListener('click', async event => {
+        event.preventDefault(); event.stopPropagation();
+        if (pending) return;
+        if (!isAuth()) {
+          showToast(L('Inicia sesión para seguir o guardar perfiles.', 'Sign in to follow or save profiles.'));
+          go('login'); return;
+        }
+        const uid = me()?.id;
+        const sameAccount = () => me()?.id === uid && window.ORIGEN_API?.cache?.session?.user?.id === uid;
+        const hadFocus = document.activeElement === btn;
+        pending = true;
+        btn.disabled = true;
+        btn.setAttribute('aria-busy', 'true');
         try {
           const id = await culturalProfileId(ref);
-          if (!id) throw new Error('Perfil cultural no encontrado.');
-          const exists = window.ORIGEN_API.cache.favorites.includes(id);
-          const uid = me().id;
-          const query = exists
-            ? window.ORIGEN_API.client.from('favorites').delete().eq('user_id', uid).eq('cultural_profile_id', id)
-            : window.ORIGEN_API.client.from('favorites').insert({ user_id: uid, cultural_profile_id: id });
-          const { error } = await query;
-          if (error) throw error;
-          await window.ORIGEN_API.myFavorites();
-          showToast(exists ? 'Perfil eliminado de guardados.' : 'Perfil guardado en tu Pasaporte Cultural.');
-          render(currentRoute(), false);
-        } catch (error) {
-          showToast(error.message || 'No pudimos actualizar tus guardados.');
+          if (!sameAccount() || !btn.isConnected) return;
+          if (!id) {
+            showToast(L('Este perfil todavía no está disponible para seguir o guardar.', 'This profile is not yet available to follow or save.'));
+            return;
+          }
+          const active = favorite
+            ? await window.ORIGEN_API.toggleFavorite(id, uid)
+            : await window.ORIGEN_API.toggleFollow(id, uid);
+          if (!sameAccount() || !btn.isConnected) return;
+          btn.setAttribute('aria-pressed', String(active));
+          showToast(favorite
+            ? (active ? L('Perfil guardado en tu Pasaporte Cultural.', 'Profile saved to your Cultural Passport.') : L('Perfil eliminado de guardados.', 'Profile removed from saved profiles.'))
+            : (active ? L('Ahora sigues este perfil cultural.', 'You are now following this cultural profile.') : L('Dejaste de seguir este perfil.', 'You unfollowed this profile.')));
+          if (favorite) {
+            render(currentRoute(), false);
+            if (hadFocus) [...document.querySelectorAll('[data-favorite]')]
+              .find(button => button.dataset.favorite === ref)?.focus();
+          } else {
+            document.querySelectorAll('[data-fuser]').forEach(button => {
+              if (button.dataset.fuser !== ref) return;
+              button.textContent = active ? L('Siguiendo', 'Following') : L('+ Seguir', '+ Follow');
+              button.classList.toggle('on', active);
+              button.setAttribute('aria-pressed', String(active));
+            });
+          }
+        } catch (_) {
+          if (sameAccount() && btn.isConnected) showToast(L('No pudimos actualizar esta acción. Vuelve a intentarlo.', 'We could not update this action. Please try again.'));
+        } finally {
+          pending = false;
+          btn.disabled = false;
+          btn.removeAttribute('aria-busy');
+          if (hadFocus && sameAccount() && btn.isConnected) btn.focus();
         }
       });
     });
   }
 
-  /* Follow buttons (user or creator) */
-  function bindFollowButtons(root = document) {
-    root.querySelectorAll('[data-fuser]').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        if (!isAuth()) { showToast('Inicia sesión para seguir.'); go('login'); return; }
-        const ref = btn.dataset.fuser;
-        try {
-          const id = await culturalProfileId(ref);
-          if (!id) {
-            showToast('Este seguimiento todavía no está disponible para este tipo de perfil.');
-            return;
-          }
-          const exists = window.ORIGEN_API.cache.follows.includes(id);
-          const uid = me().id;
-          const query = exists
-            ? window.ORIGEN_API.client.from('follows').delete().eq('user_id', uid).eq('cultural_profile_id', id)
-            : window.ORIGEN_API.client.from('follows').insert({ user_id: uid, cultural_profile_id: id });
-          const { error } = await query;
-          if (error) throw error;
-          await window.ORIGEN_API.myFollows();
-          btn.textContent = exists ? '+ Seguir' : 'Siguiendo';
-          btn.classList.toggle('on', !exists);
-          showToast(exists ? 'Dejaste de seguir este perfil.' : '¡Ahora sigues este perfil cultural!');
-        } catch (error) {
-          showToast(error.message || 'No pudimos actualizar el seguimiento.');
-        }
-      });
-    });
-  }
+  function bindFavorites() { bindCulturalRelationButtons(document, 'favorite'); }
+  function bindFollowButtons(root = document) { bindCulturalRelationButtons(root, 'follow'); }
 
   /* Logout */
   function bindLogoutBtn() {

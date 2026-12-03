@@ -18,6 +18,8 @@ on:
       - 'scripts/build-static.mjs'
       - 'tests/browser-smoke.mjs'
       - 'tests/responsive-typography.mjs'
+      - 'tests/cultural-social-browser.mjs'
+      - 'tests/cultural-social-actions.mjs'
       - 'tests/visual-preview.mjs'
       - '.github/workflows/browser-qa.yml'
   workflow_dispatch:
