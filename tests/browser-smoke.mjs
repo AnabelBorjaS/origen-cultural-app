@@ -1,5 +1,6 @@
 import { chromium } from '@playwright/test';
 import './responsive-typography.mjs';
+import './cultural-social-browser.mjs';
 
 const baseURL = process.env.ORIGEN_BASE_URL || 'http://127.0.0.1:4173/dist/';
 const failures = [];
